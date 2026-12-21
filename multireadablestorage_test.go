@@ -1,6 +1,7 @@
 package frisbii_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"io"
@@ -83,4 +84,39 @@ type OnlyStreamingStore struct {
 
 func (oss *OnlyStreamingStore) GetStream(ctx context.Context, key string) (io.ReadCloser, error) {
 	return oss.parent.GetStream(ctx, key)
+}
+
+type trackingReadCloser struct {
+	*bytes.Reader
+	closed bool
+}
+
+func (t *trackingReadCloser) Close() error {
+	t.closed = true
+	return nil
+}
+
+type singleStreamStore struct {
+	rdr *trackingReadCloser
+}
+
+func (s *singleStreamStore) GetStream(ctx context.Context, key string) (io.ReadCloser, error) {
+	return s.rdr, nil
+}
+
+func TestMultiReadableStorageGetClosesStream(t *testing.T) {
+	mrs := frisbii.NewMultiReadableStorage()
+	rc := &trackingReadCloser{Reader: bytes.NewReader([]byte("hello"))}
+	mrs.AddStore(&singleStreamStore{rdr: rc}, nil)
+
+	data, err := mrs.Get(context.Background(), "k")
+	if err != nil {
+		t.Fatalf("Get failed: %v", err)
+	}
+	if string(data) != "hello" {
+		t.Fatalf("expected hello, got %q", string(data))
+	}
+	if !rc.closed {
+		t.Fatalf("expected Get to close underlying ReadCloser")
+	}
 }
