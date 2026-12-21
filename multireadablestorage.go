@@ -78,11 +78,12 @@ func (m *MultiReadableStorage) Has(ctx context.Context, key string) (bool, error
 }
 
 func (m *MultiReadableStorage) Get(ctx context.Context, key string) ([]byte, error) {
-	if rdr, err := m.GetStream(ctx, key); err != nil {
+	rdr, err := m.GetStream(ctx, key)
+	if err != nil {
 		return nil, err
-	} else {
-		return io.ReadAll(rdr)
 	}
+	defer rdr.Close()
+	return io.ReadAll(rdr)
 }
 
 // TODO: store affinity via context? Once we find a store that has the
